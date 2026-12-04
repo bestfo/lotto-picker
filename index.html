@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로또 번호 추천기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, playful but honest about odds
+   IDEA the Korean lotto OMR slip and the coloured draw balls
+   PICTURE the printed ticket of 5 games beside a 45-cell slip that doubles as a heatmap and pick/exclude control
+   COLOUR white paper, slip red #d7263d, official ball colours yellow/blue/red/grey/green; night #15110f
+   TYPE Black Han Sans display + Gothic A1 text
+   LAYOUT laptop: ticket left 3/5, slip right 2/5; stats bands below; phone: title, ticket, slip, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15110f);--ink:light-dark(#1d1a19,#f3eeea);--mute:light-dark(#6b6460,#a9a19b);--line:light-dark(#ece4df,#2e2724);--paper:light-dark(#fff6f4,#211a17);--red:light-dark(#d7263d,#ff5a6e);--soft:light-dark(#fde3e5,#3a1f22);--y:#fbc400;--b:#69c8f2;--r:#ff7272;--g:#aaaaaa;--gr:#b0d840}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Black Han Sans","Gothic A1",sans-serif;font-weight:400;line-height:1.1;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--red);color:#fff}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+.top p{margin:6px 0 0;opacity:.92}
+.next{display:flex;gap:18px;flex-wrap:wrap}
+.next div{line-height:1.25}.next b{display:block;font-size:22px;font-family:"Black Han Sans",sans-serif;font-weight:400;white-space:nowrap}
+.main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;align-items:start}
+.ticket{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px clamp(14px,2.4vw,26px);position:relative}
+.ticket::before,.ticket::after{content:"";position:absolute;left:-1px;right:-1px;height:10px;background:radial-gradient(circle at 8px 0,var(--bg) 6px,transparent 6.5px) 0 0/16px 10px repeat-x}
+.ticket::before{top:-1px}.ticket::after{bottom:-1px;transform:scaleY(-1)}
+.thead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--mute);font-size:14px;border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:6px}
+.game{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px dashed var(--line)}
+.game:last-of-type{border-bottom:0}
+.lt{font-family:"Black Han Sans",sans-serif;font-size:22px;color:var(--red)}
+.balls{display:flex;gap:clamp(4px,1vw,10px);flex-wrap:wrap}
+.ball{--c:var(--y);width:clamp(36px,6.4vw,48px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:clamp(15px,2.4vw,19px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--c),#fff 45%) 0,var(--c) 42%,color-mix(in srgb,var(--c),#000 22%) 100%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
+.ball.sm{width:34px;font-size:14px}
+.ball.fix{outline:3px solid var(--ink);outline-offset:2px}
+.meta{font-size:13px;color:var(--mute);text-align:right;line-height:1.4;white-space:nowrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--red)}
+button:focus-visible,select:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.pri:active{transform:translateY(1px)}
+.side{display:grid;gap:18px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel h3{margin:0 0 4px;font-size:16px}
+.hint{font-size:13px;color:var(--mute);margin:0 0 10px}
+.slip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cell{position:relative;min-height:44px;border:1.5px solid color-mix(in srgb,var(--red) 55%,transparent);border-radius:8px;background:color-mix(in srgb,var(--red) calc(var(--h)*38%),var(--bg));color:var(--red);font-weight:800;font-size:15px;cursor:pointer;padding:0}
+.cell.in{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cell.out{background:var(--bg);color:var(--mute);border-style:dashed;text-decoration:line-through}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+.seg{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5em,1fr));gap:6px}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0}
+.seg span{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:10px;font-weight:600;line-height:1.25}
+.seg small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.seg img{width:48px;height:48px;flex:none;object-fit:contain}
+.who{display:flex;gap:14px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--paper)}
+.who img{width:96px;height:96px;flex:none;object-fit:contain;transform-origin:50% 90%}
+.who p{margin:0;font-size:15px;color:var(--ink)}
+.who b{display:block;color:var(--red);font-size:16px}
+.mt{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.mt img{width:44px;height:44px;object-fit:contain;flex:none}
+.tk{display:flex;align-items:center;gap:6px}.tk img{width:32px;height:32px;object-fit:contain}
+@media(max-width:600px){.mt{justify-content:flex-start}.who img{width:72px;height:72px}}
+.seg input:checked+span{border-color:var(--red);background:var(--soft)}
+.seg input:focus-visible+span{outline:3px solid var(--b)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.row label{font-size:14px;color:var(--mute)}
+select,input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.chk input{width:18px;height:18px;accent-color:var(--red)}
+.alt{background:var(--paper)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.freq{display:grid;grid-template-columns:repeat(45,minmax(0,1fr));gap:2px;align-items:end;height:220px;margin-top:22px;border-bottom:1px solid var(--line)}
+.freq div{position:relative;border-radius:3px 3px 0 0;background:var(--c)}
+.freq div b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:13px;white-space:nowrap;padding-bottom:2px}
+.fx{display:grid;grid-template-columns:repeat(45,minmax(0,1fr));gap:2px;font-size:13px;color:var(--mute);text-align:center}
+.fx span:not(:nth-child(5n)):not(:first-child){visibility:hidden}
+.bars{display:grid;gap:6px;margin-top:10px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.bar .t{height:18px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--red)}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;font-size:14px;background:var(--bg)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.mini{display:flex;gap:4px}.mini .ball{width:30px;font-size:13px}
+.res{margin-top:14px}
+.big{font-family:"Black Han Sans",sans-serif;font-size:clamp(28px,4vw,40px);color:var(--red);line-height:1}
+.note{font-size:14px;color:var(--mute);max-width:70ch}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@keyframes drop{from{transform:translateY(-14px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+.game.new .ball{animation:drop .35s cubic-bezier(.3,1.6,.6,1) both}
+.ticket{position:relative}
+.pick-ov{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:color-mix(in srgb,var(--paper) 94%,transparent);border-radius:12px;z-index:2;opacity:0;visibility:hidden;transition:opacity .15s}
+.ticket.picking .pick-ov{opacity:1;visibility:visible}
+.ticket.picking .balls{visibility:hidden}
+.pick-ov .cs{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;align-items:flex-end}
+.pick-ov img{width:clamp(96px,22vw,140px);height:auto;aspect-ratio:1;object-fit:contain}
+.pick-ov .cs.many img{width:clamp(56px,13vw,84px)}
+.bub{position:relative;background:var(--bg);border:1.5px solid var(--ink);border-radius:18px;padding:8px 16px;font-weight:600;font-size:16px;text-align:center;max-width:90%}
+.bub::after{content:"";position:absolute;left:50%;bottom:-8px;width:12px;height:12px;background:var(--bg);border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);transform:translateX(-50%) rotate(45deg)}
+.dots::after{content:"";animation:dots 1s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+@keyframes shiver{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px) rotate(-1.5deg)}75%{transform:translateX(3px) rotate(1.5deg)}}
+@keyframes hop{0%,100%{transform:translateY(0) scaleY(1)}10%{transform:scaleY(.92)}50%{transform:translateY(-16px) scaleY(1.04)}}
+@keyframes sob{0%,100%{transform:rotate(0) translateY(0)}25%{transform:rotate(-4deg) translateY(2px)}75%{transform:rotate(4deg) translateY(2px)}}
+@keyframes doze{0%,100%{transform:rotate(0)}50%{transform:rotate(7deg) translateY(3px)}}
+@keyframes pant{0%,100%{transform:scale(1,1)}50%{transform:scale(1.04,.93) translateY(3px)}}
+@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes peek{0%,100%{transform:translateX(-12px)}40%,60%{transform:translateX(8px)}}
+@keyframes jelly{0%,100%{transform:scale(1,1)}30%{transform:scale(1.1,.88)}60%{transform:scale(.93,1.08)}}
+@keyframes run{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-7px) rotate(3deg)}}
+@keyframes nod{0%,100%{transform:translateY(0)}50%{transform:translateY(5px) rotate(-3deg)}}
+@keyframes dip{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(8px) scaleY(.94)}}
+@keyframes swivel{0%,49%{transform:scaleX(1)}50%,100%{transform:scaleX(-1)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.a-bal{animation:shiver .18s linear infinite}
+.a-hot{animation:hop .5s ease-in-out infinite}
+.a-low{animation:sob .6s ease-in-out infinite}
+.a-cold{animation:doze 1.6s ease-in-out infinite}
+.a-trend{animation:pant .28s ease-in-out infinite}
+.a-carry{animation:sway 1.2s ease-in-out infinite}
+.a-nbr{animation:peek 1s ease-in-out infinite}
+.a-pair{animation:jelly .6s ease-in-out infinite}
+.a-zone{animation:run .22s linear infinite}
+.a-tail{animation:nod .55s ease-in-out infinite}
+.a-bonus{animation:dip .8s ease-in-out infinite}
+.a-mix{animation:swivel .7s linear infinite}
+.a-rnd{animation:float 1.6s ease-in-out infinite}
+.seg img{transform-origin:50% 90%}
+.seg img[class*="a-"]{animation-play-state:paused}
+.seg label:hover img,.seg input:checked+span img{animation-play-state:running}
+.game.new .mt img{animation:pop .4s cubic-bezier(.3,1.6,.6,1) both}
+.who img.go{animation-duration:inherit}
+@media(prefers-reduced-motion:reduce){.game.new .ball,.game.new .mt img,[class*="a-"],.dots::after{animation:none!important}}
+@media(max-width:860px){.main,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.game{grid-template-columns:22px minmax(0,1fr)}.meta{grid-column:2;text-align:left}.freq{height:160px}.freq div b{display:none}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <div>
+   <h1>로또 6/45 번호 추천기</h1>
+   <p id="sub">당첨번호 불러오는 중…</p>
+  </div>
+  <div class="next">
+   <div>다음 추첨<b id="nextNo">-</b></div>
+   <div>추첨일<b id="nextDate">-</b></div>
+   <div>분석 회차<b id="cnt">-</b></div>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap main">
+  <section>
+   <div class="ticket" id="tk" aria-live="polite"><div class="pick-ov" id="ov" aria-hidden="true"></div>
+    <div class="thead"><span id="tTitle">추천 번호</span><span id="tStrat"></span></div>
+    <div id="games"></div>
+   </div>
+   <div class="acts">
+    <button class="pri" id="go">한 번만 더 뽑아주세요…</button>
+    <button id="copy">복사</button>
+    <button id="keep">보관함에 저장</button>
+    <button id="snd" aria-pressed="true">소리 켜짐</button>
+   </div>
+   <div class="panel" style="margin-top:18px">
+    <h3>오늘은 누구한테 떠넘길까?</h3>
+    <div class="seg" id="strat"></div>
+    <div class="who"><img id="sImg" alt="" width="96" height="96"><p><b id="sName"></b><span id="sDesc"></span></p></div>
+    <div class="row">
+     <label for="win">분석 범위</label>
+     <select id="win"><option value="0">전체 회차</option><option value="300">최근 300회</option><option value="100" selected>최근 100회</option><option value="50">최근 50회</option></select>
+     <label for="mode">뽑는 방식</label>
+     <select id="mode"><option value="one">한 명한테 다 떠넘기기</option><option value="all">다 같이 한 줄씩 나눠 맡기</option></select>
+     <label for="ng">게임 수</label>
+     <select id="ng"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:start;gap:2px">
+     <label class="chk"><input type="checkbox" id="fSum" checked>번호 합 100~175 (역대 약 70% 구간)</label>
+     <label class="chk"><input type="checkbox" id="fOdd" checked>홀짝 비율 2:4 ~ 4:2</label>
+     <label class="chk"><input type="checkbox" id="fSeq" checked>3연속 번호 제외</label>
+     <label class="chk"><input type="checkbox" id="fPast" checked>역대 1등 조합과 같은 번호 제외</label>
+    </div>
+   </div>
+  </section>
+
+  <aside class="side">
+   <div class="panel">
+    <h3>번호 고정·제외</h3>
+    <p class="hint">한 번 누르면 고정(최대 5개), 두 번 누르면 제외. 칸 색이 진할수록 분석 범위에서 자주 나온 번호입니다.</p>
+    <div class="slip" id="slip"></div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>고정</span><span><i style="border:1.5px dashed var(--mute)"></i>제외</span><span><i style="background:color-mix(in srgb,var(--red) 38%,var(--bg))"></i>자주 나옴</span></div>
+    <div class="acts" style="margin-top:10px"><button id="clr">고정·제외 초기화</button></div>
+   </div>
+   <div class="panel">
+    <h3>보관함</h3>
+    <p class="hint">이 브라우저에만 저장됩니다.</p>
+    <div id="saved"></div>
+   </div>
+  </aside>
+ </div>
+</main>
+
+<section class="band alt" id="stats">
+ <div class="wrap">
+  <h2 id="fTitle">번호별 출현 횟수</h2>
+  <p class="note" id="fNote"></p>
+  <div class="freq" id="freq"></div>
+  <div class="fx" id="fx"></div>
+  <div class="grid2" style="margin-top:36px">
+   <div>
+    <h3>가장 많이 나온 번호</h3>
+    <div class="chips" id="hotL"></div>
+    <h3 style="margin-top:22px">가장 오래 안 나온 번호</h3>
+    <div class="chips" id="coldL"></div>
+   </div>
+   <div>
+    <h3>번호 합 분포</h3>
+    <div class="bars" id="sumB"></div>
+    <h3 style="margin-top:22px">홀짝 비율 분포</h3>
+    <div class="bars" id="oddB"></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap grid2">
+  <div>
+   <h2>내 번호 과거 당첨 조회</h2>
+   <p class="note">번호 6개를 입력하면 1회부터 지금까지 몇 번, 몇 등에 당첨됐을지 계산합니다.</p>
+   <form class="row" id="chk">
+    <input type="text" id="mine" inputmode="numeric" placeholder="예: 3 11 19 27 34 42" style="flex:1 1 14em" aria-label="내 번호 6개">
+    <button class="pri" type="submit">조회</button>
+   </form>
+   <div class="res" id="cres"></div>
+  </div>
+  <div>
+   <h2>최근 당첨번호</h2>
+   <div class="scroll"><table><thead><tr><th>회차</th><th>추첨일</th><th>당첨번호</th><th>보너스</th></tr></thead><tbody id="recent"></tbody></table></div>
+  </div>
+ </div>
+</section>
+
+<footer class="band alt">
+ <div class="wrap note">
+  <p><b>알아두세요.</b> 로또는 매 회 독립 추첨이라 과거 통계가 다음 당첨 확률을 바꾸지 않습니다. 어떤 조합이든 1등 확률은 8,145,060분의 1로 같습니다. 이 서비스의 필터는 다른 사람과 번호가 겹칠 가능성이 높은 패턴(연속번호, 과거 1등 조합 등)을 피해 당첨 시 나눠 받을 몫을 줄이지 않는 데 의미가 있습니다. 즐길 만큼만 구매하세요.</p>
+  <p id="src">데이터: 동행복권 공개 당첨번호 (커뮤니티 집계 smok95/lotto 경유).</p>
+ </div>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(D=>{
+const $=id=>document.getElementById(id);
+const N=D.length,last=D[N-1];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=n=>n<=10?'var(--y)':n<=20?'var(--b)':n<=30?'var(--r)':n<=40?'var(--g)':'var(--gr)';
+const ball=(n,cls='',st='')=>`<span class="ball ${cls}" style="--c:${col(n)};${st}">${n}</span>`;
+const nums=r=>r.slice(2,8);
+const pastSet=new Set(D.map(r=>nums(r).join(',')));
+let store={};try{store=JSON.parse(localStorage.getItem('lotto-rec')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('lotto-rec',JSON.stringify(store))}catch(e){}};
+const fixed=new Set(store.fixed||[]),excl=new Set(store.excl||[]);
+let saved=store.saved||[];
+let games=[],booted=false,pickT=0,popT=[];
+let soundOn=store.snd!==false;const SFX={};
+function sfx(k,vol){if(!soundOn)return;try{const a=SFX[k]||(SFX[k]=new Audio('sfx/'+k+'.mp3'));const c=a.cloneNode();c.volume=vol;c.play().catch(()=>{})}catch(e){}}
+function sndUI(){$('snd').textContent=soundOn?'소리 켜짐':'소리 꺼짐';$('snd').setAttribute('aria-pressed',soundOn)}
+function pops(){popT.forEach(clearTimeout);popT=games.map((_,i)=>setTimeout(()=>sfx('pop',.35),i*60+80));popT.push(setTimeout(()=>sfx('done',.5),(games.length-1)*60+5*45+380))}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LINE={bal:'무난하게… 무난하게…',hot:'다들 이거 사던데…',low:'이번엔… 붙어라…',cold:'zzz… 아, 뭐 뽑으라고요?',trend:'요즘 이게 뜬대요 헥헥',carry:'지난주 그 번호가…',nbr:'옆자리는 뭐 샀지…',pair:'같이 나오는 애들로…',zone:'다섯 군데 다 들렀어요 헥헥',tail:'꼬리 같은 애들끼리…',bonus:'부스러기라도…',mix:'반반으로 할게요…',rnd:'…(둥실)…'};
+
+// next draw: weekly on Saturday after latest
+const ld=new Date(last[1]+'T00:00:00');const nd=new Date(ld);nd.setDate(nd.getDate()+7);
+const fmt=d=>`${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
+$('nextNo').textContent=(last[0]+1)+'회';$('nextDate').textContent=fmt(nd)+' (토)';$('cnt').textContent=`1~${last[0]}회`;
+$('sub').textContent=`2002년 1회부터 ${fmt(ld)} ${last[0]}회까지, 전체 ${N}회 당첨번호를 분석해 번호를 뽑습니다.`;
+
+function stats(w){
+ const rows=w?D.slice(-w):D;const f=Array(46).fill(0);
+ rows.forEach(r=>nums(r).forEach(n=>f[n]++));
+ const gap=Array(46).fill(N);
+ for(let i=N-1;i>=0;i--)nums(D[i]).forEach(n=>{if(gap[n]===N)gap[n]=N-1-i});
+ const f10=Array(46).fill(0);D.slice(-10).forEach(r=>nums(r).forEach(n=>f10[n]++));
+ const fb=Array(46).fill(0);rows.forEach(r=>fb[r[8]]++);
+ const pr=Array.from({length:46},()=>Array(46).fill(0));rows.forEach(r=>{const a=nums(r);for(const x of a)for(const y of a)if(x!==y)pr[x][y]++});
+ return{rows,f,gap,f10,fb,pr};
+}
+let S=stats(100);
+
+const ST=[
+ ['bal','튀면 혼나는 곰','균형형','눈에 띄면 일 더 시켜요… 그냥 묻어갈래요. 같은 확률로 뽑되, 역대 당첨번호에 흔한 합계·홀짝 범위에 드는 조합만 골라요.'],
+ ['hot','일단 줄 서고 보는 병아리','많이 나온 번호','다들 줄 서는 덴 이유가 있겠지… 분석 범위에서 많이 나온 번호일수록 잘 뽑혀요.'],
+ ['low','자격증 또 떨어진 감자','적게 나온 번호','이번엔… 이번엔 붙을 거야… (훌쩍) 분석 범위에서 적게 나온 번호일수록 잘 뽑혀요.'],
+ ['cold','오래 잠수 탄 나무늘보','오래 안 나온 번호','연락 끊은 지 좀 됐어요… 이제 슬슬 나가볼까… 마지막으로 나온 뒤 오래 쉰 번호일수록 잘 뽑혀요.'],
+ ['trend','유행 쫓다 지친 오리','최근 급상승','요즘 뜨는 거 따라가느라 숨차요… 평균보다 최근 10회에 자주 나온 번호를 골라요.'],
+ ['carry','지난주 꽝 못 잊은 강아지','이월수','그 번호… 아직 미련 남았어요… 지난 회 당첨번호 1~2개를 그대로 데려와요. 역대 약 절반의 회차에서 직전 회 번호가 다시 나왔어요.'],
+ ['nbr','옆자리 눈치 보는 고양이','이웃수','옆자리 번호가 뭐 샀는지 슬쩍… 지난 회 당첨번호의 바로 옆 번호(±1)를 1~2개 넣어요.'],
+ ['pair','혼밥은 싫은 젤리','궁합수','점심은 꼭 같이 먹어야 해요… 한 번호를 고른 뒤, 그 번호와 같은 회차에 자주 함께 나온 번호를 붙여요.'],
+ ['zone','알바 다섯 개 뛰는 햄스터','구간 분산','구간마다 알바 하나씩, 총 다섯 개… 헥헥. 공 색깔 구간(1~10, 11~20, 21~30, 31~40, 41~45)마다 하나씩 뽑고 1개를 더 챙겨요.'],
+ ['tail','꼬리 잡혀 둘이 혼난 다람쥐','끝수 맞추기','꼬리(끝자리)가 똑같은 둘이 같이 걸렸어요… 끝자리가 같은 번호 한 쌍(예: 7·27)을 넣어요. 역대 당첨번호 대부분에 끝자리 같은 번호가 있었어요.'],
+ ['bonus','부스러기라도 줍는 너구리','보너스 강세','큰 거 바라면 안 돼… 부스러기라도… 보너스 번호로 자주 나온 번호에 가중치를 줘요.'],
+ ['mix','점심 메뉴 30분 고민한 펭귄','핫·콜드 혼합','결국 못 골라서 반반… 많이 나온 번호 3개와 오래 안 나온 번호 3개를 섞어요.'],
+ ['rnd','영혼 없이 출근한 해파리','완전 랜덤','…(둥실)… 아무 생각 없어요. 기준 없이 완전히 무작위로 뽑아요. 자동 구매와 같아요.']];
+const SM=Object.fromEntries(ST.map(x=>[x[0],x]));
+$('strat').innerHTML=ST.map((x,i)=>`<label><input type="radio" name="s" value="${x[0]}"${i?'':' checked'}><span><img class="a-${x[0]}" src="chars/${x[0]}.webp" alt="" width="48" height="48" loading="lazy"><span style="display:block;padding:0;border:0;min-height:0">${x[1]}<small>${x[2]}</small></span></span></label>`).join('');
+const free=(n,out)=>n>=1&&n<=45&&!out.includes(n)&&!excl.has(n);
+function pickW(w,k,pre){
+ const out=[...pre];
+ while(out.length<k){
+  let tot=0;for(let n=1;n<=45;n++)if(free(n,out))tot+=w[n];
+  if(tot<=0){for(let n=1;n<=45;n++)if(free(n,out))w[n]=1;continue}
+  let x=Math.random()*tot;
+  for(let n=1;n<=45;n++){if(!free(n,out))continue;x-=w[n];if(x<=0){out.push(n);break}}
+ }
+ return out;
+}
+const U=()=>Array(46).fill(1);
+function wt(kind){
+ const w=U(),f=S.f.slice(1),mx=Math.max(...f)||1,mn=Math.min(...f);
+ for(let n=1;n<=45;n++){
+  if(kind==='hot')w[n]=.1+((S.f[n]-mn)/(mx-mn||1))**2;
+  else if(kind==='low')w[n]=.1+((mx-S.f[n])/(mx-mn||1))**2;
+  else if(kind==='cold')w[n]=1+Math.min(S.gap[n],60)/4;
+  else if(kind==='trend'){const e=S.f[n]/S.rows.length*10;w[n]=.2+Math.max(0,S.f10[n]-e)**1.5}
+  else if(kind==='bonus')w[n]=.2+S.fb[n];
+ }
+ return w;
+}
+const pick=(arr,k)=>{const a=[...arr];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,k)};
+function cand(kind,pre){
+ const L=nums(last);
+ if(['bal','rnd','hot','low','cold','trend','bonus'].includes(kind))return pickW(wt(kind==='rnd'?'bal':kind),6,pre);
+ if(kind==='mix')return pickW(wt('cold'),6,pickW(wt('hot'),Math.max(3,pre.length),pre));
+ if(kind==='carry'||kind==='nbr'){
+  const pool=kind==='carry'?L:[...new Set(L.flatMap(n=>[n-1,n+1]))].filter(n=>!L.includes(n));
+  const add=pick(pool.filter(n=>free(n,pre)),1+(Math.random()<.4?1:0));
+  const w=U();L.forEach(n=>w[n]=kind==='carry'?0:1);return pickW(w,6,[...pre,...add].slice(0,6));
+ }
+ if(kind==='pair'){
+  const out=pre.length?[...pre]:pickW(wt('hot'),1,[]);
+  while(out.length<6){const w=Array(46).fill(.05);for(let n=1;n<=45;n++)for(const m of out)w[n]+=S.pr[m][n]**2;
+   const x=pickW(w,out.length+1,out);out.push(x[x.length-1])}
+  return out;
+ }
+ if(kind==='zone'){
+  const out=[...pre];
+  for(const [lo,hi] of [[1,10],[11,20],[21,30],[31,40],[41,45]]){
+   if(out.some(n=>n>=lo&&n<=hi)||out.length>=6)continue;
+   const p=[];for(let n=lo;n<=hi;n++)if(free(n,out))p.push(n);if(p.length)out.push(pick(p,1)[0]);
+  }
+  return pickW(U(),6,out);
+ }
+ if(kind==='tail'){
+  const out=[...pre];const has=()=>out.some(a=>out.some(b=>a!==b&&a%10===b%10));
+  if(!has()&&out.length<5){const t=Math.floor(Math.random()*10);const p=[];for(let n=t||10;n<=45;n+=10)if(free(n,out))p.push(n);
+   const base=out.find(n=>n%10===t);const got=pick(p,base?1:2);if(base?got.length===1:got.length===2)out.push(...got)}
+  return pickW(U(),6,out);
+ }
+ return pickW(U(),6,pre);
+}
+function ok(g){
+ const s=g.reduce((a,b)=>a+b,0),o=g.filter(n=>n%2).length;
+ if($('fSum').checked&&(s<100||s>175))return false;
+ if($('fOdd').checked&&(o<2||o>4))return false;
+ if($('fSeq').checked&&g.some((n,i)=>g[i+1]===n+1&&g[i+2]===n+2))return false;
+ if($('fPast').checked&&pastSet.has(g.join(',')))return false;
+ return true;
+}
+function one(kind){
+ const pre=[...fixed].filter(n=>!excl.has(n)).slice(0,5);
+ let g;
+ for(let t=0;t<3000;t++){g=cand(kind,pre).sort((a,b)=>a-b);if(kind==='rnd'||ok(g))return g}
+ return g;
+}
+function best(g){
+ let m=0,at=0;
+ for(const r of D){const c=nums(r).filter(n=>g.includes(n)).length;if(c>m){m=c;at=r[0]}}
+ return[m,at];
+}
+function strat(){return document.querySelector('#strat input:checked').value}
+function gen(){
+ const k=+$('ng').value,kind=strat(),all=$('mode').value==='all';
+ const ks=all?pick(ST.map(x=>x[0]).filter(x=>x!=='rnd'),k):Array(k).fill(kind);
+ games=ks.map(x=>({g:one(x),k:x}));
+ clearTimeout(pickT);
+ if(!booted){render(true);return}
+ if(RM){render(true);pops();return}
+ const who=[...new Set(ks)];
+ $('ov').innerHTML=`<div class="bub"><span class="dots">${all?'다 같이 고르는 중':LINE[kind]}</span></div><div class="cs${who.length>1?' many':''}">${who.map(x=>`<img class="a-${x}" src="chars/${x}.webp" alt="${SM[x][1]}" style="transform-origin:50% 90%">`).join('')}</div>`;
+ who.slice(0,3).forEach((x,i)=>setTimeout(()=>sfx(x,i?.35:.6),i*180));
+ render(false);
+ $('sImg').className=all?'':'a-'+kind;
+ $('tk').classList.add('picking');
+ pickT=setTimeout(()=>{$('tk').classList.remove('picking');$('sImg').className='';render(true);pops()},all?1400:1200);
+}
+function render(anim){
+ const all=$('mode').value==='all';
+ $('sImg').src=all?'chars/zone.webp':'chars/'+strat()+'.webp';$('sImg').alt=all?'':SM[strat()][1];$('sName').textContent=all?'다 같이 나눠 맡기':SM[strat()][1];
+ $('sDesc').textContent=all?'다 같이 한 줄씩 나눠 맡았어요. 서로 눈치 보면서… 줄마다 오른쪽에 누가 뽑았는지 적혀 있어요.':SM[strat()][3];
+ $('tStrat').textContent=`${all?'다 같이 나눠 맡음':SM[strat()][1]} · ${$('win').selectedOptions[0].textContent} 기준`;
+ $('tTitle').textContent=`${last[0]+1}회 추천 번호`;
+ $('games').innerHTML=games.map(({g,k},i)=>{
+  const s=g.reduce((a,b)=>a+b,0),o=g.filter(n=>n%2).length,[m,at]=best(g);
+  return `<div class="game${anim?' new':''}"><span class="lt">${'ABCDE'[i]}</span><div class="balls">${g.map((n,j)=>ball(n,fixed.has(n)?'fix':'','animation-delay:'+(i*60+j*45)+'ms')).join('')}</div><div class="meta"><div class="mt"><img src="chars/${k}.webp" alt="" width="44" height="44"><div>${all?`<b style="color:var(--red)">${SM[k][1]}</b><br>`:''}합 ${s} · 홀짝 ${o}:${6-o}<br>역대 최다 ${m}개 일치 (${at}회)</div></div></div></div>`;
+ }).join('');
+}
+function drawSlip(){
+ const mx=Math.max(...S.f.slice(1)),mn=Math.min(...S.f.slice(1));
+ $('slip').innerHTML=Array.from({length:45},(_,i)=>{const n=i+1,h=mx>mn?(S.f[n]-mn)/(mx-mn):0;
+  const st=fixed.has(n)?'고정':excl.has(n)?'제외':'선택 안 함';
+  return `<button class="cell ${fixed.has(n)?'in':excl.has(n)?'out':''}" style="--h:${h.toFixed(2)}" data-n="${n}" aria-label="${n}번, ${st}, ${S.f[n]}회 출현">${n}</button>`}).join('');
+}
+function drawStats(){
+ const w=+$('win').value,R=S.rows,f=S.f,mx=Math.max(...f.slice(1));
+ const lab=w?`최근 ${w}회(${R[0][0]}~${last[0]}회)`:`전체 ${N}회`;
+ const rank=Array.from({length:45},(_,i)=>i+1).sort((a,b)=>f[b]-f[a]);
+ $('fTitle').textContent=`${lab}에서 가장 많이 나온 번호는 ${rank[0]}번 (${f[rank[0]]}회)`;
+ const exp=(R.length*6/45);
+ $('fNote').textContent=`번호 하나의 기대 출현 횟수는 약 ${exp.toFixed(1)}회입니다. 막대 위 숫자는 상위 5개 번호의 횟수, 색은 실제 로또 공 색상입니다.`;
+ const top=new Set(rank.slice(0,5));
+ $('freq').innerHTML=f.slice(1).map((v,i)=>`<div style="height:${(v/mx*100).toFixed(1)}%;--c:${col(i+1)}" title="${i+1}번 ${v}회">${top.has(i+1)?`<b>${v}</b>`:''}</div>`).join('');
+ $('fx').innerHTML=Array.from({length:45},(_,i)=>`<span>${i+1}</span>`).join('');
+ $('hotL').innerHTML=rank.slice(0,6).map(n=>`<span class="chip">${ball(n,'sm')}${f[n]}회</span>`).join('');
+ const cold=Array.from({length:45},(_,i)=>i+1).sort((a,b)=>S.gap[b]-S.gap[a]).slice(0,6);
+ $('coldL').innerHTML=cold.map(n=>`<span class="chip">${ball(n,'sm')}${S.gap[n]}회째 미출현</span>`).join('');
+ const bk=[[21,80],[81,100],[101,120],[121,140],[141,160],[161,180],[181,200],[201,255]],sc=bk.map(()=>0);
+ R.forEach(r=>{const s=nums(r).reduce((a,b)=>a+b,0);bk.forEach((b,i)=>{if(s>=b[0]&&s<=b[1])sc[i]++})});
+ const smx=Math.max(...sc);
+ $('sumB').innerHTML=bk.map((b,i)=>`<div class="bar"><span>${i===0?'80 이하':i===bk.length-1?'201 이상':b[0]+'~'+b[1]}</span><div class="t"><i style="width:${(sc[i]/smx*100).toFixed(1)}%"></i></div><span class="v">${(sc[i]/R.length*100).toFixed(1)}%</span></div>`).join('');
+ const oc=Array(7).fill(0);R.forEach(r=>oc[nums(r).filter(n=>n%2).length]++);const omx=Math.max(...oc);
+ $('oddB').innerHTML=oc.map((v,o)=>`<div class="bar"><span>홀${o} : 짝${6-o}</span><div class="t"><i style="width:${(v/omx*100).toFixed(1)}%"></i></div><span class="v">${(v/R.length*100).toFixed(1)}%</span></div>`).join('');
+}
+function drawRecent(){
+ $('recent').innerHTML=D.slice(-12).reverse().map(r=>`<tr><td class="n">${r[0]}</td><td>${esc(r[1].replace(/-/g,'.'))}</td><td><div class="mini">${nums(r).map(n=>ball(n)).join('')}</div></td><td><div class="mini">${ball(r[8])}</div></td></tr>`).join('');
+}
+function drawSaved(){
+ $('saved').innerHTML=saved.length?saved.slice(0,8).map((s,i)=>`<div class="row" style="margin-top:6px;justify-content:space-between"><div class="mini">${s.g.map(n=>ball(n)).join('')}</div><button data-del="${i}" aria-label="삭제" style="padding:0 12px">삭제</button></div>`).join(''):'<p class="hint">아직 텅 비었어요… 지갑처럼…</p>';
+}
+function persist(){store={fixed:[...fixed],excl:[...excl],saved,snd:soundOn,s:strat(),w:$('win').value,ng:$('ng').value,m:$('mode').value};save()}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1600)}
+
+$('slip').addEventListener('click',e=>{
+ const b=e.target.closest('.cell');if(!b)return;const n=+b.dataset.n;
+ if(fixed.has(n)){fixed.delete(n);excl.add(n)}
+ else if(excl.has(n))excl.delete(n);
+ else{if(fixed.size>=5){toast('고정은 5개까지만… 더는 무리예요…');return}if(45-excl.size<=6){toast('제외할 수 있는 번호가 부족합니다');return}fixed.add(n)}
+ if(excl.size>39){excl.delete(n);toast('최소 6개 번호는 남겨야 합니다')}
+ drawSlip();persist();gen();
+});
+$('clr').onclick=()=>{fixed.clear();excl.clear();drawSlip();persist();gen()};
+$('go').onclick=gen;
+$('snd').onclick=()=>{soundOn=!soundOn;sndUI();persist();if(soundOn)sfx('done',.5)};
+sndUI();
+$('strat').addEventListener('change',()=>{persist();gen()});
+$('ng').onchange=()=>{persist();gen()};
+$('mode').onchange=()=>{persist();gen()};
+['fSum','fOdd','fSeq','fPast'].forEach(id=>$(id).onchange=gen);
+$('win').onchange=()=>{S=stats(+$('win').value);drawSlip();drawStats();persist();gen()};
+$('copy').onclick=async()=>{
+ const t=`로또 ${last[0]+1}회 추천 번호\n`+games.map(({g,k},i)=>`${'ABCDE'[i]}: ${g.join(', ')} (${SM[k][1]})`).join('\n');
+ try{await navigator.clipboard.writeText(t);toast('복사했어요… (꾸벅)')}catch(e){toast('복사가 안 돼요… 죄송해요…')}
+};
+$('keep').onclick=()=>{games.forEach(({g})=>saved.unshift({g,d:last[0]+1}));saved=saved.slice(0,20);persist();drawSaved();toast(`${games.length}게임 소중히 넣어뒀어요`)};
+$('saved').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;saved.splice(+b.dataset.del,1);persist();drawSaved()});
+$('chk').addEventListener('submit',e=>{
+ e.preventDefault();
+ const g=[...new Set(($('mine').value.match(/\d+/g)||[]).map(Number))].filter(n=>n>=1&&n<=45);
+ if(g.length!==6){$('cres').innerHTML='<p class="note">1~45 사이의 서로 다른 번호 6개를 입력해 주세요.</p>';return}
+ g.sort((a,b)=>a-b);
+ const cnt=[0,0,0,0,0,0],hits=[];
+ for(const r of D){const m=nums(r).filter(n=>g.includes(n)).length,bn=g.includes(r[8]);
+  const rk=m===6?1:m===5&&bn?2:m===5?3:m===4?4:m===3?5:0;if(rk){cnt[rk]++;if(rk<=3)hits.push([r[0],rk])}}
+ const total=cnt.reduce((a,b)=>a+b,0),[bm,ba]=best(g);
+ $('cres').innerHTML=`<div class="mini" style="margin-bottom:12px">${g.map(n=>ball(n)).join('')}</div>
+ <p style="margin:0 0 6px">${N}회 동안 매주 샀다면 당첨 <span class="big">${total}</span>회</p>
+ <div class="bars">${[1,2,3,4,5].map(k=>`<div class="bar"><span>${k}등</span><div class="t"><i style="width:${total?(cnt[k]/Math.max(...cnt.slice(1))*100).toFixed(1):0}%"></i></div><span class="v">${cnt[k]}회</span></div>`).join('')}</div>
+ <p class="note">${hits.length?'3등 이상: '+hits.map(h=>`${h[0]}회 ${h[1]}등`).join(', '):`가장 많이 맞은 회차: ${ba}회 (${bm}개 일치)`}${pastSet.has(g.join(','))?' · 이 조합은 과거 1등 번호입니다.':''}</p>`;
+});
+
+// restore last settings
+if(store.s){const r=document.querySelector(`#strat input[value="${store.s}"]`);if(r)r.checked=true}
+if(store.w){$('win').value=store.w;S=stats(+store.w)}
+if(store.ng)$('ng').value=store.ng;
+if(store.m)$('mode').value=store.m;
+drawSlip();drawStats();drawRecent();drawSaved();gen();booted=true;
+}).catch(()=>{document.getElementById('sub').textContent='당첨번호 데이터를 불러오지 못했어요… 새로고침해 주세요.'});
+</script>
+</body>
+</html>
